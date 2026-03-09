@@ -7,6 +7,10 @@ Option A - Kaggle (recommended if you have a Kaggle account):
   3. Place kaggle.json in ~/.kaggle/ (or set KAGGLE_USERNAME + KAGGLE_KEY)
   4. Run: python scripts/download_sample_data.py
 
+Option A2 - KaggleHub (no Kaggle CLI):
+  1. Install: pip install kagglehub
+  2. Run: python scripts/download_sample_data.py
+
 Option B - Manual download:
   See backend/DATA.md for links (Mendeley Fresh and Rotten Fruits, etc.).
   Download the zip, unzip into backend/data/raw/ with folders like:
@@ -19,6 +23,86 @@ from pathlib import Path
 BACKEND = Path(__file__).resolve().parent.parent
 RAW_DIR = BACKEND / "data" / "raw"
 DOWNLOAD_DIR = BACKEND / "data" / "downloaded"
+DATASET_SLUG = "abdulrafeyyashir/fresh-vs-rotten-fruit-images"
+
+
+def _is_image(path: Path) -> bool:
+    return path.suffix.lower() in {".jpg", ".jpeg", ".png", ".webp", ".jfif"}
+
+
+def _safe_name(s: str) -> str:
+    return s.lower().strip().replace(" ", "_")
+
+
+def _infer_labels_from_path(p: Path) -> tuple[str | None, str | None]:
+    """
+    Infer (fruit_name, freshness) from a dataset path.
+
+    Supports layouts like:
+      Apple/fresh/*.jpg
+      Banana/rotten/*.png
+      ...and a few common variations.
+    """
+    parts = [_safe_name(x) for x in p.parts]
+    fruit = None
+    for f in ("apple", "banana", "strawberry"):
+        if f in parts:
+            fruit = f
+            break
+    freshness = None
+    if "fresh" in parts:
+        freshness = "fresh"
+    elif "rotten" in parts:
+        freshness = "rotten"
+    return fruit, freshness
+
+
+def prepare_from_folder(dataset_root: Path) -> int:
+    """
+    Copy images from an extracted dataset folder into our training layout:
+      backend/data/raw/fresh_apple, rotten_banana, ...
+    Returns number of images copied.
+    """
+    RAW_DIR.mkdir(parents=True, exist_ok=True)
+    copied = 0
+    for p in dataset_root.rglob("*"):
+        if not p.is_file() or not _is_image(p):
+            continue
+        fruit, freshness = _infer_labels_from_path(p)
+        if fruit is None or freshness is None:
+            continue
+        out_dir = RAW_DIR / f"{freshness}_{fruit}"
+        out_dir.mkdir(parents=True, exist_ok=True)
+        out_path = out_dir / p.name
+        if out_path.exists() and out_path.stat().st_size > 0:
+            continue
+        try:
+            out_path.write_bytes(p.read_bytes())
+            copied += 1
+        except OSError:
+            # Skip unreadable/corrupt files
+            continue
+    return copied
+
+
+def download_kagglehub() -> bool:
+    """Download via kagglehub and prepare data/raw."""
+    try:
+        import kagglehub  # type: ignore
+    except Exception:
+        return False
+
+    print("Downloading via kagglehub...")
+    path = kagglehub.dataset_download(DATASET_SLUG)
+    dataset_root = Path(path)
+    print("KaggleHub dataset path:", dataset_root)
+    copied = prepare_from_folder(dataset_root)
+    if copied <= 0:
+        print("Could not infer labels from KaggleHub folder layout.")
+        print("Tip: ensure the dataset contains Apple/Banana/Strawberry and fresh/rotten subfolders.")
+        return False
+    print(f"Prepared {copied} images into {RAW_DIR}")
+    return True
 
 
 def download_kaggle():
@@ -29,7 +113,7 @@ def download_kaggle():
         # Skip SSL verify if behind corporate proxy (e.g. self-signed cert)
         env.setdefault("KAGGLE_VERIFY_SSL", "false")
         result = subprocess.run(
-            ["kaggle", "datasets", "download", "-d", "abdulrafeyyashir/fresh-vs-rotten-fruit-images", "-p", str(DOWNLOAD_DIR)],
+            ["kaggle", "datasets", "download", "-d", DATASET_SLUG, "-p", str(DOWNLOAD_DIR)],
             capture_output=True,
             text=True,
             env=env,
@@ -90,7 +174,10 @@ def unpack_and_prepare():
 
 def main():
     DOWNLOAD_DIR.mkdir(parents=True, exist_ok=True)
-    if download_kaggle():
+    # Prefer KaggleHub if available; fall back to Kaggle CLI zip download.
+    if download_kagglehub():
+        print("Done. Run: python scripts/train_baseline.py")
+    elif download_kaggle():
         unpack_and_prepare()
         print("Done. Run: python scripts/train_baseline.py")
     else:

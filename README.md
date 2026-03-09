@@ -79,13 +79,13 @@ You need two terminals.
 
 ```bash
 cd backend
-python -m uvicorn app.main:app --host 0.0.0.0 --port 8000
+python -m uvicorn app.main:app --host 0.0.0.0 --port 8002
 ```
 
 Backend URL:
 
 ```text
-http://localhost:8000
+http://localhost:8002
 ```
 
 ### Terminal 2: Start frontend
@@ -102,6 +102,23 @@ http://localhost:5173
 ```
 
 Open the frontend URL in your browser.
+
+## Frontend pages (product overview)
+
+- **Scan**:
+  - Upload an image, use your camera, or pick a demo image of a single fruit (apple, banana, or strawberry).
+  - Choose a fruit type manually or let the app auto‑detect.
+  - After analysis, you are taken to the **Results** page.
+- **Results**:
+  - Shows predicted **fruit type**, **quality** (fresh/damaged/rotten), **ripeness**, and **safety**.
+  - Includes a recommended action (eat now / process soon / discard) with short textual reasons.
+  - Displays confidence scores and a Grad‑CAM heatmap overlay so you can see what the model focused on.
+- **History**:
+  - Lists previous scans with timestamps, thumbnails, and key labels.
+  - Useful for tracking how fruit quality changed over time or for comparing multiple samples.
+- **Insights**:
+  - Aggregated statistics over your scan history: counts by quality, ripeness, safety, recommendation, and fruit type.
+  - Helps you see patterns such as how often fruit is discarded vs safe to eat.
 
 ## Important notes
 
